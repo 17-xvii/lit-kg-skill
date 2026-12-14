@@ -1,2 +1,2 @@
-https://github.com/arr1chino/lit-kg-skill
+https://github.com/17-xvii/lit-kg-skill
 SKILL.md
