@@ -33,6 +33,10 @@ def build_result(
     merged_aliases = alignment.get("merged_aliases") or []
     do_not_merge = alignment.get("do_not_merge") or []
 
+    # Honor contract status_enum if declared (e.g. "complete" vs "completed")
+    status_enum = (case_brief.get("contract") or {}).get("status_enum") or []
+    ok_status = "complete" if ("complete" in status_enum and "completed" not in status_enum) else "completed"
+
     # Determine honest status
     if not nodes and parse_errors:
         status = "refused"
@@ -51,7 +55,7 @@ def build_result(
         status = "partial"
         status_reason = "Partial completion with explicit limits: " + "; ".join(reasons)
     else:
-        status = "completed"
+        status = ok_status
         status_reason = (
             f"All {len(nodes)} nodes, {len(edges)} edges, {len(merged_aliases)} alias merges, "
             f"{len(do_not_merge)} non-merge conflict boundaries, and {len(queries)} executable graph queries "
@@ -298,7 +302,9 @@ def main() -> None:
     )
 
     out_path = args.out_dir / "result.json"
-    out_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_path = args.out_dir / "result.json.tmp"
+    tmp_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_path.replace(out_path)
 
     print(json.dumps({
         "status": result["status"],

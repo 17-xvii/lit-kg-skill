@@ -50,16 +50,29 @@ CITED_CUE_RE = re.compile(
 
 
 def canonicalize_for_match(text: str) -> tuple[str, list[int]]:
-    """Normalize whitespace, curly quotes, and dashes while mapping each normalized char back to original index."""
-    quote_map = {
-        "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
-        "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u00a0": " ",
+    """Normalize scientific Unicode punctuation/dashes/micro-sign/spaces while keeping exact char index map."""
+    char_map = {
+        "\u2018": "'", "\u2019": "'", "\u2032": "'",
+        "\u201c": '"', "\u201d": '"', "\u2033": '"',
+        "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
+        "\u00b5": "\u03bc",  # MICRO SIGN -> GREEK SMALL LETTER MU
+        "\u00a0": " ", "\u2009": " ", "\u202f": " ", "\u200a": " ", "\u2002": " ", "\u2003": " ",
     }
+    ligatures = {"\ufb01": "fi", "\ufb02": "fl", "\ufb00": "ff", "\ufb03": "ffi", "\ufb04": "ffl"}
+    drop_chars = {"\u200b", "\u200c", "\u200d", "\ufeff", "\u00ad"}
     norm_chars: list[str] = []
     idx_map: list[int] = []
     prev_space = True
     for i, ch in enumerate(text):
-        ch = quote_map.get(ch, ch)
+        if ch in drop_chars:
+            continue
+        if ch in ligatures:
+            for lc in ligatures[ch]:
+                norm_chars.append(lc)
+                idx_map.append(i)
+            prev_space = False
+            continue
+        ch = char_map.get(ch, ch)
         if ch.isspace():
             if not prev_space:
                 norm_chars.append(" ")

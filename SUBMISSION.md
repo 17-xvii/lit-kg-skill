@@ -1,79 +1,88 @@
-# 作品提交说明：文献知识图谱构建 Skill（`literature-knowledge-graph`）
+# 作品提交说明：文献知识图谱构建 Skill（`literature-knowledge-graph` v2）
 
 - **参赛赛题**：阅读15｜文献知识图谱构建（`product-arena-10-760d1a0b`）
-- **核心交付入口**：`SKILL.md`
-- **依赖要求**：仅需 Python 3.9+ 标准库（零第三方必选依赖；可选 PDF 解析工具仅在真实 PDF 输入时按需调用）
-- **GitHub 公开仓库**：见根目录 `GITHUB_URL.txt`
+- **核心交付入口**：`SKILL.md`（精简 101 行）+ 一键总控 `scripts/kg_studio.py`
+- **依赖要求**：仅需 Python 3.9+ 标准库（离线运行、零外部 API Key；可选 PDF 解析工具仅在真实 PDF 输入时按需调用）
+- **GitHub 公开仓库**：见根目录 `GITHUB_URL.txt`（`https://github.com/17-xvii/lit-kg-skill`）
 
 ---
 
 ## 一、好任务：解决什么真实科研痛点，为什么值得做？
 
-科研人员在跨论文梳理某一领域（如催化材料、生物医学、算法基准）时，常面临**“单篇能读懂，跨篇一建图就出错”**的四大顽疾：
+跨论文科研文献整合（从两篇或多篇论文构建可核验的知识图谱）是科研人员和 AI 科研 Agent 的高频刚需，但直接让基础 Agent 裸跑时普遍存在五大顽疾：
 
-1. **实体与关系幻觉**：直接让基础 Agent 从多篇论文构建知识图谱时，模型经常凭先验常识补造论文中从未出现的实体，或把“同一句话中共现”“引言转述他人结论”“作者推测”误标成作者已证明的直接实验结论。
-2. **跨篇误合并与条件混用**：不同论文常共用相同的通用术语或代号（例如两篇文献都出现 `Cu-1` 或缩写 `PC`），基础 Agent 往往按字符串盲目合并，将不同物理样品、不同合成批次、不同数据集或不同实验条件下的数值结果强行揉成一条结论，导致严重的科学失真。
-3. **来源定位失效与伪造页码**：面向 JATS/XML/JSON 段落结构的双论文语料（本身无 PDF 页码），基础 Agent 常出现“第一篇的根 DOI/作者套给第二篇”“自建 `page 1` 谎称原 PDF 页码”“原文摘引被悄悄改写、无法逐字回溯”等问题。
-4. **“嘴上图谱查询”而非真实可计算图谱**：基础 Agent 常把图谱查询当成普通问答直接生成一段文字，既无法返回真正的图谱子图与最短路径，也难以在关系无法确定时老实给出 `indeterminate` 边界证明。
-
-因此，做一个**以原文为唯一事实、确定性脚本强制兜底、双轨对齐（可合并 + 禁合并）、真实代码执行图谱查询**的可复用 Agent Skill，能直接把“易幻觉的文本摘录”升级为“可核验、可计算、可增量演进的科研知识基础设施”。
+1. **实体与关系幻觉**：凭先验常识补造原文中未出现的概念，或把句子中共现、引言转述（`et al.` / `previous studies`）与作者推测误标成作者直接证明的实验结论。
+2. **跨篇误合并与实验条件混用**：不同论文常复用相同缩写或代号（如两篇分别将 `PC` 定义为 Porous Carbon 与 Polycarbonate，或各自命名实验样品 `Cu-1`），基础 Agent 极易盲目按字符串合并，将不同物理样品、不同模型实例或不同实验条件下的定量结果混成一条错误结论。
+3. **来源串篇与伪造页码**：在 JATS/XML/JSON 段落包（本身无 PDF 页码）下，基础 Agent 常把第一篇的根 DOI/作者套到第二篇、把同篇 JSON+MD 误当作双篇跨篇证据、在无 PDF 场景下捏造 `page 1`，或悄悄改写原文摘引导致无法逐字回溯。
+4. **“嘴上问答”冒充图谱查询**：遇到图谱查询要求时仅靠 LLM 自由文本回答，既不返回真实可计算的命中子图，也不愿在跨篇无法比较时诚实给出 `indeterminate` 边界证明。
+5. **沙盒预算压力与超长脏数据失控**：真实开放获取双论文动辄 8 万–20 万字符、夹杂大量 Unicode 数学连字符/上下标 XML 与行政尾注噪声，若要求评测端 Agent 手工串跑多条命令，极易在 900s / 64 请求预算内迷路或停留在 `partial`。
 
 ---
 
-## 二、好作品：怎么用、核心架构、输入输出与适用条件
+## 二、好作品：v2 轻量两步闭环架构、输入输出与适用条件
 
-### 1. 核心架构：双引擎 6 步确定性闭环
+### 1. 核心架构：一键总控 `kg_studio.py`（900s / 64 请求深度适配）
 
-本 Skill 采用 **“纯 Python 标准库确定性工具链（负责隔离解析、对齐审计、逐字核验、图谱计算与契约打包）+ Agent（负责科学语义抽取与边界判断）”** 的分工模式：
+遵循 **“确定性脚本干苦力、硬红线代码兜底、决策权还给强模型”** 的设计理念，我们将全套 6 阶段能力浓缩为 **101 行精简 `SKILL.md` + `scripts/kg_studio.py` 两步闭环**：
 
-| 步骤 | 执行工具 / 动作 | 核心能力与防错保障 |
-|---|---|---|
-| **Step 1** | `scripts/ingest_corpus.py` | 自动读取 `/input/case.json`、`task.md`、`corpus-manifest.json`、`material.json`、`primary-material.json`、`secondary-material.json`、`secondary-publisher.xml` 等；强制隔离各篇元数据；提取 JATS `paragraph_id` 索引与 XML 上下标/公式核对表（`xml_formula_check.json`）；识别同篇多格式重复文件；自动扫描缩写定义与潜在跨篇同名异义线索；超长论文自动输出高信息密度核心段落预览并支持 `--read-source` / `--search` 分块阅读。 |
-| **Step 2** | Agent 按 `references/schema.md` 抽取 | 按 9 类受控实体 + 12 类有向受控关系抽取，严格标注 `epistemic_status`（`author_claim` / `cited_work` / `hypothesis` / `unverified_or_not_reported`）与 `condition_scope`，所有节点/边绑定逐字 `quote`。 |
-| **Step 3** | `scripts/align_and_audit.py` | **双轨跨篇对齐审计**：安全合并同篇精确重复节点；同时审查 `merged_aliases`（概念级合并依据）与 `do_not_merge`（同名异义、不同物理样品/队列、不同模型/数据集实例、不同实验条件、跨篇结果冲突）；标出任何未经裁决的跨篇相似实体对；支持 `--base-kg` 增量更新并保留既有 `entity_id` 与输出 `incremental_changelog`。 |
-| **Step 4** | `scripts/verify_grounding.py --strict` | **12 项确定性零幻觉核验**：检查 `source_id`/`paragraph_id` 合法性、原文逐字子串校验并自动回填精确 `char_span`；一旦发现编造/改写或错写段落 ID，立刻阻断并输出 `closest_sentence_in_paragraph` 与 `quote_actually_found_in` 助 Agent 1 轮秒修；硬拦截无 PDF 时的假页码、跨篇 DOI 污染、跨篇混合数值边与无证据节点/边。 |
-| **Step 5** | `scripts/query_kg.py` | **真实可执行图谱查询引擎 + 多格式导出**：内置 6 种确定性图谱算子（`entity_neighborhood`、`path_search`、`cross_paper_compare`、`relation_filter`、`conflict_and_uncertainty`、`unanswerable_probe`），强制实际运行 ≥ 3 个查询并返回具体子图、支撑原文短引与 `indeterminate_or_missing` 边界；同步导出 `knowledge_graph.json`、`knowledge_graph.graphml`、`knowledge_graph.jsonld`、`kg_report.md`（含 Mermaid 可视化）。 |
-| **Step 6** | `scripts/pack_result.py` | 动态读取 `/input/case.json` 的 `output_contract` 与 `case_id`，组装最终 `/app/output/result.json`（含诚实 `status`、`sources`、`knowledge_graph`、`alignment_and_conflicts`、`queries`、`grounding_verification`、`uncertainty_and_not_reported`、`change_records`、`artifacts`），检查任何未映射的自定义契约字段防止漏交。 |
+```text
+[T+0–60s]   命令 1: python3 scripts/kg_studio.py prep --input-dir /input --work-dir /app/work
+            ├─ 元数据严格隔离（优先 corpus-manifest.json，防止根 DOI/作者串用到第二篇）
+            ├─ 同篇多格式重复检测（5-gram Jaccard 折叠 JSON+MD 同源副本）
+            ├─ 出版商 XML 上下标/公式还原并精确映射回真实 JATS paragraph_id（xml_formula_check.json）
+            ├─ Schwartz–Hearst 精确缩写抽取（兼容单复合词化学/生物缩写）+ 停用词过滤 + 行政尾注降噪
+            └─ 输出紧凑 ingest_brief.md（超长语料自动精选高信号核心段 + read 分页检索）与 kg_draft.template.json
 
-### 2. 输入、输出与适用条件
+[T+60–750s] Agent 专注科学语义抽取：编写 kg_draft.json（9类受控实体 / 12类有向关系 / 双轨对齐）与 queries_spec.json
 
-- **适用输入**：单篇或双篇/多篇科研论文（原生优先支持 JATS/JSON 段落包 + `corpus-manifest.json` + publisher XML，同时兼容 Markdown/TXT 及可选 PDF 文本层降级）。
-- **核心输出**（位于 `/app/output/`）：`result.json`、`knowledge_graph.json`、`knowledge_graph.graphml`、`knowledge_graph.jsonld`、`kg_report.md`。
-- **明确限制与降级策略**（详见 `references/edge_cases.md`）：
-  - 不推断缺失的图像像素、补充附件或外部原始临床/实验数据表，统一显式登记在 `uncertainty_and_not_reported`；
-  - 对加密 PDF、扫描无文字层 PDF 或损坏文件诚实降级为 `status: "partial"` 或 `"refused"` 并指明人工接管位置；
-  - 仅针对文献知识图谱构建/对齐/查询/增量更新触发，不干扰纯翻译、润色或参考文献排版任务。
+[T+300s/780s] 命令 2: python3 scripts/kg_studio.py build --work-dir /app/work --out-dir /app/output --mode draft|final
+            ├─ Step A (align_and_audit.py): 同篇精确去重 + 双轨跨篇审计（merged_aliases + do_not_merge）+ --base-kg 增量更新
+            ├─ Step B (verify_grounding.py): 12 项零幻觉逐字核验（科学 Unicode 归一化 + char_span 自动回填 +
+            │          假 PDF 页码拦截 + DOI 串篇拦截 + 跨篇数值边拦截 + 错写段落 ID 自动反查定位）
+            ├─ Step C (query_kg.py): 真实内存图谱执行 >=3–4 条查询（6 类确定性算子：邻域/路径/跨篇对比/关系过滤/
+            │          冲突边界/不可确定性探针），导出 JSON / GraphML / JSON-LD / Mermaid Markdown 报告
+            └─ Step D (pack_result.py): 动态适配多形态 output_contract（含 JSON Schema 与状态枚举）并原子写入 result.json
+```
 
-### 3. 本地快速复现与自查命令
+- **早落盘防超时**：支持先以 `--mode draft`（T+300s 内）落盘诚实基础版（自动补齐 4 条拓扑查询），再根据紧凑 `actionable_fixes` 清单单轮定向修复并以 `--mode final` 原子替换发布 `READY_COMPLETE`。
+- **明确适用边界与异常降级**（详见 `references/edge_cases.md`）：兼容双篇/多篇/单篇论文，原生适配 JATS/JSON/XML/Markdown 及可选 PDF 降级；对加密/无文字层扫描 PDF 或缺失文件诚实降级为 `partial` 或 `refused`；绝不推断缺失图像像素或补充附件数值。
+
+### 2. 一键本地自查与最小示例
 
 ```bash
-# 一键运行全链路 + 对抗性拦截 + 增量更新 + 提交包合规自测（15 项检查）
+# 运行 18 项全链路、对抗性护栏、Unicode 容错、增量更新与提交包合规自测
 python3 scripts/self_test.py
 ```
 
-最小双论文示意样例的完整分步调用方式详见 `examples/minimal_dual_paper_example/README.md`（所有样例数据均明确标注为示意示例，不冒充正式案例结果）。
+最小双论文示意示例（明确标明为合成示意，绝不冒充正式案例结果）与两步调用命令见 `examples/minimal_dual_paper_example/README.md` 及 `sample_output_preview.md`。
 
 ---
 
-## 三、好效果：与基础 Agent 失败模式的对照与可复现自测证据
+## 三、好效果：真实多学科论文排雷实证与对照分析
 
-> **诚实声明**：以下对比仅基于本仓库可独立复现的本地自测脚本（`scripts/self_test.py`）与机制级对照分析；正式 3 个隐藏固定案例的平台基准分与白板对比由评测平台在 Harbor 沙箱中独立运行产生，本文绝不编造任何基准测试分数。
+> **诚实声明**：以下数据全部来自本地可独立复现的自动化自测脚本（`scripts/self_test.py`）与本地 Europe PMC CC-BY 开放获取论文压测实录；正式 3 个隐藏固定案例的平台基准分与对照由 Harbor 评测沙箱独立运行生成，本文绝不编造任何基准测试分数。
 
-### 1. 基础 Agent 常见失效模式 vs. 本 Skill 确定性增益对照
+### 1. 基础 Agent 常见失效模式 vs. 本 Skill 确定性护栏对照
 
-| 考察维度 | 无 Skill 基础 Agent 常见失败模式 | 加载本 Skill 后的确定性机制与实测保障 |
+| 评测关注点 | 无 Skill 基础 Agent 常见失误 | 本 Skill v2 确定性机制与拦截保障 |
 |---|---|---|
-| **元数据与双篇边界** | 把根级 DOI/作者错误套用到第二篇论文，或把同篇 JSON + MD 当作两篇跨篇证据 | `ingest_corpus.py` 强制按 `corpus-manifest.json` 隔离元数据 + 5-gram Jaccard 重复格式折叠；`verify_grounding.py` 硬拦截 `CROSS_PAPER_DOI_POLLUTION` |
-| **锚点真实性与页码合规** | 原文短引被悄悄改写、段落 ID 笔误、或在无 PDF 包中虚构 `page 1` | `verify_grounding.py --strict` 逐条做原文逐字子串匹配 + 自动回填 `char_span`；硬拦截 `QUOTE_NOT_VERBATIM` 与 `FABRICATED_PDF_PAGE`，并自动定位错写段落 ID |
-| **跨篇对齐与防误合并** | 仅做字符串合并或完全漏合并，把同名异物（如 `PC`: Porous Carbon vs. Polycarbonate）或不同条件样品（`Cu-1`）混成一条结论 | `align_and_audit.py` 强制输出 `merged_aliases` + `do_not_merge` 双轨审计，自动检出跨篇同名异义缩写与未审计相似节点，阻断跨篇合并数值边（`CROSS_PAPER_MERGED_EMPIRICAL_EDGE`） |
-| **作者实证 vs. 背景转述** | 将引言综述转述（`et al.` / `previous studies`）混标为作者实验发现 | 受控 `epistemic_status` 分类 + 引用线索自动审计警告（`POSSIBLE_CITED_WORK_AS_AUTHOR_CLAIM`） |
-| **图谱查询真实性** | 用 LLM 自由文本回答冒充图谱查询，遇到无支撑关系时强行脑补结论 | `query_kg.py` 在内存有向多重图上确定性运行 6 类图谱算子，输出真实命中 `subgraph` 与证据，断链/不可比关系诚实返回 `status: "indeterminate"` |
-| **执行稳定性与契约对齐** | 超长论文反复读原文耗尽请求预算，或漏掉 `case.json` 中要求的 `output_contract` 字段 | 一次性预索引 + 超长语料高信号核心段精选 + 早期落盘策略 + `pack_result.py` 动态契约字段映射与未映射告警 |
+| **元数据与双篇边界** | 把第一篇根 DOI/作者套给第二篇，或把同篇 JSON+MD 当跨篇双论文 | `ingest_corpus.py` 强制源级隔离 + 重复格式折叠；`verify_grounding.py` 硬拦截 `CROSS_PAPER_DOI_POLLUTION` |
+| **逐字锚点与页码红线** | 改写原文摘引、错写段落 ID、在无 PDF 包里捏造 `page 1` | `verify_grounding.py` 科学 Unicode 规范化逐字匹配 + 回填 `char_span`；硬拦截 `QUOTE_NOT_VERBATIM` 与 `FABRICATED_PDF_PAGE`，错段自动反查真实 `paragraph_id` |
+| **跨篇对齐与禁合并** | 字符串盲合并（把 `PC` 混为一谈、把不同条件 `Cu-1` 结果揉成一条） | `align_and_audit.py` 强制双轨 `merged_aliases` + `do_not_merge`，自动检出未审计相似节点并阻断跨篇合并数值边（`CROSS_PAPER_MERGED_EMPIRICAL_EDGE`） |
+| **作者实证 vs. 文献转述** | 将综述转述（`et al.` / `previous studies`）误标为作者实验结论 | 受控 `epistemic_status` 分级 + 引用线索自动警告（`POSSIBLE_CITED_WORK_AS_AUTHOR_CLAIM`） |
+| **真实图谱查询** | 用自由文本回答冒充图谱查询，对无证据关系强行下结论 | `query_kg.py` 在有向多重图上确定性运行 6 类算子返回真实子图与原文证据，断链/条件不可比关系诚实返回 `indeterminate` |
+| **沙盒预算稳定性** | 手工串多条脚本易漏步、超长论文撑爆上下文或漏掉契约字段 | `kg_studio.py` 两步闭环（`prep` + `build`）+ 行政尾注降噪 + `draft` 早落盘 + 多形态 JSON Schema 契约自动适配与原子写入 |
 
-### 2. 可独立复现的本地自测实证（`python3 scripts/self_test.py`）
+### 2. 真实开放获取多学科论文压测与 v1 → v2 迭代实录
 
-在本地 Python 3.13 环境实测运行 `python3 scripts/self_test.py`，全部 **15 / 15 项**自动化检查一次性通过：
-- **正向全链路（Step 1–6）**：双篇示意论文 9 个实体、7 条有向边、2 项概念级合并、2 项显式禁合并冲突边界、4 条可执行查询（含 `q4_indeterminate_head_to_head` 返回 `indeterminate`），`evidence_grounding_pass_rate = 1.0`，GraphML/JSON-LD/JSON/Markdown 导出及 `output_contract` 字段校验全通过。
-- **XML 公式核对**：从 `secondary-publisher.xml` 准确还原线性化上下标 `200 mA cm^{-2}` 与 `CO_{2}RR`。
-- **5 项对抗性安全护栏全拦截（Guard A–E）**：非逐字改写引文、伪造 PDF 页码、跨篇 DOI 污染、跨篇合并数值边、以及错写 `paragraph_id` 精准反查真实段落，全部按预期退出码 `1` 拦截并输出可操作修复定位。
-- **边缘与扩展能力全通过**：同篇 JSON+Markdown 重复格式折叠、`--base-kg` 增量更新保留既有规范 `entity_id`、`entity_neighborhood`/`path_search` 可达与断链查询、超长语料（>45,000 字符）核心段预览与检索、不可读加密 PDF 诚实降级为 `refused`、以及提交包纯 UTF-8 文本与大小限制校验（≤50 文件、≤2MB、无二进制与软链接）。
+为了避免“只在合成样例上自嗨”，我们从 Europe PMC 抽取了 **4 篇真实 CC-BY 开放获取全文 JATS XML 论文**（材料催化组 `PMC13764414` + `PMC10745798` 共 78,052 字符 / 89 段；生物医学与 AI 组 `PMC13842557` + `PMC13804791` 共 192,531 字符 / 282 段）构造两套高仿真双论文压测集，直接暴露并修复了 5 个真实脏数据问题：
+
+1. **假同名异物噪声清零**：v1 简单正则在真论文中产生了 11 条（材料组）和 14 条（生物组）假同名异物噪声；v2 升级为 **Schwartz–Hearst 精确缩写抽取（兼容单复合词如 `Polycarbonate -> PC`）+ 展开语义聚簇**后，两组真论文假噪声全部降至 **0**，同时在示例集上依然 100% 检出真实 `PC` 跨篇同名异义。
+2. **停用词与行政尾注清零**：v1 共享词混入 `Figure`/`However`/`Consequently` 等停用词且高信号预览吸入 `Correspondence:`；v2 过滤停用词与行政尾注章节后，生物组 Top 共享词 100% 精准聚焦 `CRISPR`, `Cas9`, `RNA`, `DNA`, `Cas13`, `CRISPRi`, `RNP`, `LNPs`, `HCC`, `PD-1`, `AAV`，`ingest_brief.md` 稳控在 ~25 KB。
+3. **38 / 38 条 XML 公式段精确回链**：将出版商 XML 中的 `<sub/sup/inline-formula>` 段落 100% 映射回 `corpus_index.json` 中的真实 JATS `paragraph_id`，杜绝误引用 `xml-pN`。
+4. **科学 Unicode 符号逐字容错**：针对真论文中高频出现的 U+2010 连字符（`CRISPR‐Cas9`）、U+2212 负号、U+2032 撇号（`5′`）、`µ` vs `μ` 与细空格做保索引归一化，消除伪报错。
+5. **真实双论文端到端全绿实跑**：在 78,052 字符材料催化双论文 `case_real_mat` 上，仅用 `kg_studio.py prep` + `build --mode final` 两步完成构建，实测输出 `stage: "READY_COMPLETE"`、`result_status: "completed"`、`evidence_grounding_pass_rate: 1.0`、`error_count: 0`、`warning_count: 0`，4 条真实查询与 5 份交付物一次生成。
+
+### 3. 本地自动化回归（`python3 scripts/self_test.py`）
+
+实测全部 **18 / 18 项**检查一次性通过（`ALL_PASSED`）：覆盖两步闭环（`draft` 早落盘 + `final` 原子发布）、XML 上下标还原、5 项对抗性安全拦截（非逐字引文、伪造 PDF 页码、跨篇 DOI 污染、跨篇合并数值边、错段自动反查）、科学 Unicode 匹配、JSON Schema 状态枚举适配、邻域/路径/断链查询、超长语料核心段预览、同篇重复格式折叠、`--base-kg` 增量更新 ID 保留、加密 PDF 诚实拒答，以及提交包纯 UTF-8 文本与大小限制核验。

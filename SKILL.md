@@ -1,161 +1,81 @@
 ---
 name: literature-knowledge-graph
-description: Build verifiable, evidence-grounded, queryable knowledge graphs from one or multiple scientific papers (JSON/JATS/XML/Markdown/PDF). Use when extracting scientific entities and directed relations, performing dual-track cross-paper entity alignment (concept-level alias merging plus explicit do-not-merge conflict boundaries), verifying verbatim paragraph-level provenance, running executable multi-hop/cross-paper graph queries, or incrementally updating a literature KG. Do not trigger for pure prose translation, stylistic polishing, or bibliography citation formatting without graph construction.
+description: "Build verifiable, evidence-grounded, queryable knowledge graphs from one or multiple scientific papers (JATS/JSON/XML/Markdown/PDF). Use when: extracting entities and directed relations, performing dual-track cross-paper alignment (concept alias merging + explicit do-not-merge conflict boundaries), verifying verbatim paragraph provenance, executing multi-hop/cross-paper graph queries, or incrementally updating a literature KG. NOT for: full-paper translation, prose polishing, LaTeX debugging, or bibliography formatting without graph construction."
 ---
 
-# Literature Knowledge Graph Builder (Grounded & Dual-Track Audited)
+# Literature Knowledge Graph Skill (`kg_studio`)
 
-Build a **zero-hallucination, evidence-anchored, executable knowledge graph** from fixed scientific papers under `/input`, outputting verified structured deliverables under `/app/output`.
+Build a **zero-hallucination, evidence-anchored, executable knowledge graph** from `/input` and atomically publish all contract-aligned deliverables to `/app/output`. All scripts use **Python 3 standard library only** (offline, zero external API keys).
 
-## Core Invariants (Never Violate)
-
-1. **Actual files are the sole ground truth**: Never invent entities, numbers, or domain facts from misleading metadata labels or prior memory.
-2. **Strict metadata isolation**: In multi-paper inputs (`corpus-manifest.json`, `primary-material.json`, `secondary-material.json`), root DOI/title/authors belong **only** to the primary paper—never copy them onto secondary papers. Two formats of the same paper (e.g., JSON + Markdown) do **not** count as cross-paper evidence.
-3. **Exact verbatim anchors & no fabricated PDF pages**: Every substantive node, edge, and alignment record MUST bind `source_id`, `paragraph_id`, and a **verbatim substring** `quote` from that exact paragraph. When `has_pdf_page_numbers` is `false` (JATS/JSON/XML/Markdown inputs), **NEVER** invent synthetic `page 1` / `p. 1` PDF page numbers.
-4. **Epistemic separation**: Distinguish direct empirical findings (`author_claim`) from background literature citations (`cited_work`) and hedged speculation (`hypothesis`). Mere co-occurrence in a sentence is NOT a relation.
-5. **Dual-track cross-paper alignment**: Record **both** (a) `merged_aliases` (concept-level equivalence with rationale and evidence) and (b) `do_not_merge` (homonyms, distinct physical samples/cohorts, distinct model/dataset instances, incompatible experimental conditions, and cross-paper finding conflicts). Never fuse empirical numerical results from different papers/conditions into one edge.
-6. **Executable queries & honest boundaries**: Run **>= 3 real graph queries** via `scripts/query_kg.py` returning concrete subgraphs, supporting evidence, and explicit `indeterminate_or_missing` items. Explicitly state missing modalities (no figure pixels, no supplementary attachments, no raw external tables, linearized formulas checked via XML) rather than guessing unprovided values.
-7. **Save early, verify deterministically**: Persist an honest verified baseline under `/app/output` early (within ~12 turns / well inside the 64-request, 900s budget), then refine iteratively.
-
----
-
-## Script Path Resolution
-
-Locate the installed Skill directory once at the start of execution:
-
+Locate the Skill directory once:
 ```bash
-if [ -d "/skills/weekly-skill/scripts" ]; then
-  SKILL_DIR="/skills/weekly-skill"
-else
-  SKILL_DIR="$(pwd)"
-fi
+SKILL_DIR="/skills/weekly-skill"; [ -d "$SKILL_DIR/scripts" ] || SKILL_DIR="$(pwd)"
 ```
 
-All scripts use **Python 3 standard library only** (no `pip install` needed). Optional PDF tools are invoked automatically only when real PDF inputs exist.
+## Non-Negotiable Grounding & Scientific Red Lines
+
+1. **Actual files are the sole truth**: Never fabricate facts or numbers from misleading domain labels or memory.
+2. **Strict per-paper metadata isolation**: Primary root DOI/title/authors belong **only** to the primary paper; never copy onto secondary papers. Duplicate file formats of one paper (e.g., JSON + MD) are NOT cross-paper evidence.
+3. **Exact verbatim anchors; NO fake PDF pages**: Every node, edge, and alignment record MUST bind `source_id`, `paragraph_id`, and a **verbatim substring** `quote` from that paragraph. When `has_pdf_page_numbers` is `false`, **NEVER** invent synthetic `page 1` / `p. 1` PDF page numbers.
+4. **Epistemic separation**: Distinguish direct empirical results (`author_claim`) from prior-literature citations (`cited_work`) and speculation (`hypothesis`). Mere co-occurrence is NOT a relation.
+5. **Dual-track cross-paper alignment**: Populate **both** `alignment.merged_aliases` (concept-level equivalence with rationale + evidence) and `alignment.do_not_merge` (homonyms, distinct physical samples/cohorts, distinct model/dataset instances, incompatible conditions, conflicting findings). Never merge quantitative results from different papers/conditions into one edge.
+6. **Honest modality boundaries**: Never infer numbers solely in missing figure pixels, supplementary attachments, or external tables; record them explicitly in `uncertainty_and_not_reported`. Check `xml_formula_check.json` for linearized subscripts/superscripts (`matched_paragraph_id` maps XML back to real `paragraph_id`).
 
 ---
 
-## 6-Step Execution Workflow
+## Two-Command Closed Loop (900s / 64-Request Budget Pacing)
 
-### Step 1 — Ingest Corpus, Isolate Metadata & Inspect Contract
+| Phase | Target Budget | Action |
+|---|---|---|
+| **1. Prep** | T+0–60s (1–2 calls) | Run `kg_studio.py prep`; read `/input/task.md` & `/app/work/ingest_brief.md` |
+| **2. First Verified Draft** | T+60–300s (2–4 calls) | Write `/app/work/kg_draft.json`; run `kg_studio.py build --mode draft` (early safe deliverable!) |
+| **3. Scientific Refinement** | T+300–750s (3–8 calls) | Resolve every item in `actionable_fixes`, add rich cross-paper queries in `/app/work/queries_spec.json` |
+| **4. Atomic Final Publish** | T+750–900s (1–2 calls) | Run `kg_studio.py build --mode final` until `stage == "READY_COMPLETE"` (exit code 0) |
 
-Run the deterministic ingest script first (do NOT read huge raw files manually line-by-line):
+### Command 1 — Prep Corpus, Isolate Metadata & Build Starter Template
 
 ```bash
-python3 "$SKILL_DIR/scripts/ingest_corpus.py" --input-dir /input --work-dir /app/work
+python3 "$SKILL_DIR/scripts/kg_studio.py" prep --input-dir /input --work-dir /app/work
 ```
 
-Immediately read:
-1. `/input/task.md` (exact case instructions and query prompts, if any)
-2. `/app/work/case_brief.json` (`case_id`, `output_contract` required fields, isolated per-paper metadata, `has_pdf_page_numbers`, `modality_limits`, `parse_errors`)
-3. `/app/work/ingest_brief.md` (indexed paragraphs with `[source_id | paragraph_id | section]`, abbreviations, homonym alerts, shared terms)
-4. `/app/work/xml_formula_check.json` (if non-empty, inspect before copying chemical/math symbols so subscripts/superscripts are accurate)
-
-If the corpus exceeds 45,000 characters, read sections cleanly in chunks without overflowing context:
+Read `/input/task.md`, `/app/work/ingest_brief.md`, and `/app/work/kg_draft.template.json` (plus `/app/work/xml_formula_check.json` if non-empty). For long corpora (>45k chars), inspect sections cleanly without overflowing context:
 
 ```bash
-python3 "$SKILL_DIR/scripts/ingest_corpus.py" --work-dir /app/work --read-source <source_id> --start 0 --limit 25
-python3 "$SKILL_DIR/scripts/ingest_corpus.py" --work-dir /app/work --search "<keyword>"
+python3 "$SKILL_DIR/scripts/kg_studio.py" read --work-dir /app/work --source <source_id> --start 0 --limit 25
+python3 "$SKILL_DIR/scripts/kg_studio.py" read --work-dir /app/work --search "<keyword>"
 ```
 
-### Step 2 — Extract Grounded Entities, Relations & Dual-Track Alignment
+### Author `/app/work/kg_draft.json` & `/app/work/queries_spec.json`
 
-Read `$SKILL_DIR/references/schema.md` for the exact JSON schema and controlled taxonomy (`Researcher`, `Material`, `Method`, `Task`, `Dataset`, `Metric`, `Condition`, `Finding`, `Concept`; directed relations `uses`, `evaluates_on`, `measured_by`, `achieves_metric`, `compares_with`, `outperforms`, `supports`, `contradicts`, `modifies_or_controls`, `part_of`, `derived_from`, `reports_limitation`).
+Follow `$SKILL_DIR/references/schema.md` for controlled entity types (`Researcher`, `Material`, `Method`, `Task`, `Dataset`, `Metric`, `Condition`, `Finding`, `Concept`), directed relations (`uses`, `evaluates_on`, `measured_by`, `achieves_metric`, `compares_with`, `outperforms`, `supports`, `contradicts`, `modifies_or_controls`, `part_of`, `derived_from`, `reports_limitation`), and dual-track `alignment` (`merged_aliases` + `do_not_merge`).
 
-Write `/app/work/kg_draft.json` covering **all independent papers** in `/app/work/corpus_index.json`:
-- Copy every `quote` **character-for-character verbatim** from the indexed paragraph text (25–240 chars, no ellipses inside the quote).
-- Keep `condition_scope` explicit and non-empty on every `achieves_metric`, `outperforms`, `compares_with`, and `contradicts` edge.
-- Separate empirical edges by paper (`source_id`) so quantitative results from different studies are never merged into one edge.
-- Populate **both** `alignment.merged_aliases` (concept-level alias/abbreviation merges with rationale + evidence) and `alignment.do_not_merge` (homonyms, distinct physical samples/cohorts, distinct model/dataset instances, distinct conditions, conflicting findings).
-- Populate `uncertainty_and_not_reported` with source-internal conflicts, unreported parameters, missing figure pixels/supplementary files, and XML formula verification notes.
+For `/app/work/queries_spec.json`, author **4–5 real queries** covering:
+- `entity_neighborhood` or `path_search` (core evidence chains);
+- `cross_paper_compare` (shared concepts with separated per-paper conditions);
+- `relation_filter` (`author_claim` empirical results excluding `cited_work`);
+- `conflict_and_uncertainty` and/or `unanswerable_probe` (explicitly proving at least one `indeterminate` boundary).
+*(If `queries_spec.json` is omitted during early draft, `build` auto-runs 4 topology-grounded queries.)*
 
-### Step 3 — Run Dual-Track Alignment & Conflict Audit
+### Command 2 — Align, Verify Grounding, Execute Queries & Atomically Pack
 
-```bash
-python3 "$SKILL_DIR/scripts/align_and_audit.py" \
-  --draft /app/work/kg_draft.json \
-  --index /app/work/corpus_index.json \
-  --clues /app/work/clues.json \
-  --out /app/work/kg_aligned.json \
-  --audit-out /app/work/alignment_audit.json
-```
-
-*(For incremental updates adding a new paper to an existing graph, pass `--base-kg /path/to/existing_kg.json` to preserve existing `entity_id`s and emit `incremental_changelog`.)*
-
-Inspect `/app/work/alignment_audit.json`:
-- Resolve every item in `multi_source_nodes_missing_merge_record` (add rationale to `merged_aliases`) and `unaudited_cross_paper_candidates` (either justify concept-level merge or explicitly add to `do_not_merge`).
-- Check `homonym_clues_to_verify` and `condition_isolation_warnings`.
-
-### Step 4 — Deterministic Verbatim Grounding & Policy Verification Loop
+Save early baseline first (`--mode draft`), fix any reported `actionable_fixes` (grounding errors print `quote_actually_found_in` or `closest_sentence_in_paragraph`), then publish final:
 
 ```bash
-python3 "$SKILL_DIR/scripts/verify_grounding.py" \
-  --kg /app/work/kg_aligned.json \
-  --index /app/work/corpus_index.json \
-  --verified-out /app/work/kg_verified.json \
-  --report-out /app/work/grounding_report.json \
-  --strict
-```
-
-This script verifies all 12 hard rules (exact `source_id`/`paragraph_id`, verbatim `quote` with automatic `char_span` backfill, anti-fake-PDF-page guard, DOI isolation, controlled taxonomy, dangling edges, epistemic citation-cue check, multi-paper coverage).
-- **If `error_count > 0`**: Read `/app/work/grounding_report.json` (each `QUOTE_NOT_VERBATIM` error prints `closest_sentence_in_paragraph`), fix `/app/work/kg_draft.json`, and re-run Steps 3–4 until `passed == true` (`error_count == 0`, `evidence_grounding_pass_rate == 1.0`).
-- **Save an early baseline** right after the first clean pass so `/app/output/result.json` always exists even if later refinements run close to budget.
-
-### Step 5 — Execute >= 3 Real Graph Queries & Export Multi-Format Graph
-
-Author `/app/work/queries_spec.json` with **4–5 concrete scientific queries** grounded in the case (always prioritize any query explicitly requested in `/input/task.md` or `case.json`):
-1. **`entity_neighborhood` or `path_search`**: Trace key method/material/task/metric evidence chains.
-2. **`cross_paper_compare`**: Compare both papers on shared concepts while separating per-paper conditions and non-mergeable instances.
-3. **`relation_filter`**: Extract direct `author_claim` empirical findings/comparisons (excluding `cited_work` background).
-4. **`conflict_and_uncertainty` and/or `unanswerable_probe`**: Surface contradictions, `do_not_merge` objects, and at least one relationship that is genuinely **`indeterminate`** from the provided corpus.
-
-Execute the real graph engine and export artifacts:
-
-```bash
-python3 "$SKILL_DIR/scripts/query_kg.py" \
-  --kg /app/work/kg_verified.json \
-  --queries-spec /app/work/queries_spec.json \
-  --out-dir /app/output \
-  --queries-out /app/work/query_results.json
-```
-
-*(For rapid draft fallback, omit `--queries-spec` to auto-run 4 deterministic topology-driven queries.)*
-
-Artifacts generated under `/app/output/`:
-- `knowledge_graph.json` (verified property graph with `char_span` provenance)
-- `knowledge_graph.graphml` (Gephi/Cytoscape/NetworkX compatible)
-- `knowledge_graph.jsonld` (semantic JSON-LD)
-- `kg_report.md` (human-readable report with Mermaid subgraph visualization, alignment audit tables, and query proofs)
-
-### Step 6 — Pack Contract-Aligned `/app/output/result.json` & Final Audit
-
-```bash
-python3 "$SKILL_DIR/scripts/pack_result.py" \
-  --brief /app/work/case_brief.json \
-  --kg /app/work/kg_verified.json \
-  --grounding /app/work/grounding_report.json \
-  --alignment-audit /app/work/alignment_audit.json \
-  --queries /app/work/query_results.json \
+python3 "$SKILL_DIR/scripts/kg_studio.py" build \
+  --work-dir /app/work \
   --out-dir /app/output \
   --mode final
 ```
 
-Check the printed JSON summary:
-- Confirm `status == "completed"`, `grounding_passed == true`, `queries >= 3`, and `unmapped_contract_fields == []`.
-- If `unmapped_contract_fields` is non-empty (meaning `/input/case.json` requires a bespoke top-level field name), write `/app/work/extra_fields.json` with honest, grounded values for those exact keys and re-run `pack_result.py --extra-fields /app/work/extra_fields.json --mode final`.
+Optional flags: `--base-kg <existing_kg.json>` (incremental update preserving canonical IDs), `--extra-fields /app/work/extra_fields.json` (only if `unmapped_contract_fields` is non-empty).
 
----
+## Output Deliverables (`/app/output/`)
 
-## Exception & Boundary Handling
+- `result.json` — Contract-aligned primary result (`case_id`, honest `status`, `sources`, `knowledge_graph`, `alignment_and_conflicts`, `queries`, `grounding_verification`, `uncertainty_and_not_reported`, `change_records`, `artifacts`).
+- `knowledge_graph.json`, `knowledge_graph.graphml`, `knowledge_graph.jsonld`, `kg_report.md` (with Mermaid subgraph & query evidence).
 
-Consult `$SKILL_DIR/references/edge_cases.md` whenever encountering:
-- Missing/corrupted/encrypted/scanned PDF inputs (degrade honestly to `status: "partial"` or `"refused"` with exact failing paths).
-- Single-paper input or duplicate multi-format files (never fabricate cross-paper evidence).
-- Conflicting claims within a single paper or across papers (preserve both edges + record conflict explicitly).
-- Queries with zero hits (return `status: "indeterminate"` with empty subgraph and clear rationale).
+## References & Exception Playbook
 
-## Supporting Resources
-
-- `references/schema.md` — Controlled entity/relation taxonomy, anchor schema, dual-track alignment rules, and draft JSON contract.
-- `references/edge_cases.md` — Playbook for missing modalities, metadata pollution, homonyms, unparseable files, and budget safety.
-- `examples/` — Minimal clearly-labeled dual-paper illustrative example (`input_example/`, `expected_workflow.md`, `sample_output_preview.json`) for verifying installation and interfaces (NOT formal competition cases or prepared answers).
+- `$SKILL_DIR/references/schema.md` — Controlled taxonomy, JSON shapes, and dual-track alignment rules.
+- `$SKILL_DIR/references/edge_cases.md` — Missing/encrypted/scanned PDF degradation, single-paper fallback, conflicts, and empty queries.
+- `$SKILL_DIR/examples/minimal_dual_paper_example/` — Clearly labeled illustrative example (not a formal case).

@@ -274,6 +274,88 @@ def test_long_corpus_and_refused_degradation(tmp: Path) -> None:
     assert bad_res["status"] == "refused" and "locked.pdf" in bad_res["status_reason"]
 
 
+def test_kg_studio_two_command_and_unicode_and_jsonschema(tmp: Path) -> None:
+    # 1. Two-command kg_studio.py prep + build (draft early save + final READY_COMPLETE)
+    s_work = tmp / "studio_work"
+    s_out = tmp / "studio_out"
+    p_prep = run_py("kg_studio.py", ["prep", "--input-dir", str(EXAMPLE_DIR / "input"), "--work-dir", str(s_work)])
+    prep_out = json.loads(p_prep.stdout)
+    assert prep_out["stage"] == "prep_ok" and (s_work / "kg_draft.template.json").exists()
+
+    # Early draft save without custom queries_spec (tests auto-queries + partial early fallback)
+    p_draft = run_py("kg_studio.py", [
+        "build", "--work-dir", str(s_work),
+        "--draft", str(EXAMPLE_DIR / "sample_draft_kg.json"),
+        "--out-dir", str(s_out), "--mode", "draft",
+    ])
+    draft_out = json.loads(p_draft.stdout)
+    assert draft_out["result_status"] == "partial" and draft_out["queries_executed"] >= 3
+
+    # Final atomic publish with custom queries_spec
+    p_final = run_py("kg_studio.py", [
+        "build", "--work-dir", str(s_work),
+        "--draft", str(EXAMPLE_DIR / "sample_draft_kg.json"),
+        "--queries-spec", str(EXAMPLE_DIR / "sample_queries_spec.json"),
+        "--out-dir", str(s_out), "--mode", "final",
+    ])
+    final_out = json.loads(p_final.stdout)
+    assert final_out["stage"] == "READY_COMPLETE" and final_out["grounding_passed"] is True
+
+    # 2. Scientific Unicode normalization (U+2010 hyphen, U+2212 minus, U+2032 prime, U+00B5 micro sign)
+    uni_in = tmp / "uni_in"
+    uni_work = tmp / "uni_work"
+    uni_in.mkdir(parents=True)
+    (uni_in / "case.json").write_text(json.dumps({
+        "case_id": "unicode_schema_test",
+        "output_contract": {
+            "schema": {
+                "required": ["case_id", "status", "entities", "relations"],
+                "properties": {"status": {"enum": ["complete", "partial", "refused"]}},
+            }
+        },
+    }), encoding="utf-8")
+    (uni_in / "primary-material.json").write_text(json.dumps({
+        "source_id": "uni_p1",
+        "title": "Unicode Scientific Symbols Study",
+        "paragraphs": [{
+            "paragraph_id": "u-p1",
+            "section": "Results",
+            "text": "CRISPR\u2010Cas9 editing at 5\u2032 sites achieved \u221212.5 kcal/mol binding with 10\u2009\u03bcm probes.",
+        }],
+    }, ensure_ascii=False), encoding="utf-8")
+    run_py("kg_studio.py", ["prep", "--input-dir", str(uni_in), "--work-dir", str(uni_work)])
+    # Draft uses ASCII hyphen, ASCII apostrophe, ASCII minus, normal space, and U+00B5 micro sign
+    uni_draft = {
+        "case_id": "unicode_schema_test",
+        "domain_summary": "Tests scientific Unicode quote grounding and JSON Schema status enum.",
+        "nodes": [
+            {
+                "entity_id": "e1", "canonical_name": "CRISPR-Cas9", "entity_type": "Method",
+                "sources_present": ["uni_p1"], "epistemic_status": "author_claim",
+                "evidence": [{"source_id": "uni_p1", "paragraph_id": "u-p1", "quote": "CRISPR-Cas9 editing at 5' sites achieved -12.5 kcal/mol binding with 10 \u00b5m probes."}],
+            },
+            {
+                "entity_id": "e2", "canonical_name": "Binding Energy", "entity_type": "Metric",
+                "sources_present": ["uni_p1"], "epistemic_status": "author_claim",
+                "evidence": [{"source_id": "uni_p1", "paragraph_id": "u-p1", "quote": "-12.5 kcal/mol binding with 10 \u00b5m probes."}],
+            },
+        ],
+        "edges": [{
+            "edge_id": "r1", "source_entity_id": "e1", "target_entity_id": "e2",
+            "relation_type": "achieves_metric", "epistemic_status": "author_claim",
+            "condition_scope": "5' editing sites, 10 um probes", "quantitative_value": "-12.5 kcal/mol",
+            "evidence": [{"source_id": "uni_p1", "paragraph_id": "u-p1", "quote": "CRISPR-Cas9 editing at 5' sites achieved -12.5 kcal/mol binding with 10 \u00b5m probes."}],
+        }],
+        "alignment": {"merged_aliases": [], "do_not_merge": []},
+        "uncertainty_and_not_reported": [{"item_id": "u1", "category": "missing_modality", "description": "Single paper demo; no PDF pages."}],
+    }
+    uni_draft_p = uni_work / "kg_draft.json"
+    uni_draft_p.write_text(json.dumps(uni_draft, ensure_ascii=False), encoding="utf-8")
+    p_uni = run_py("kg_studio.py", ["build", "--work-dir", str(uni_work), "--out-dir", str(tmp / "uni_out"), "--mode", "final"])
+    uni_res = json.loads(p_uni.stdout)
+    assert uni_res["stage"] == "READY_COMPLETE" and uni_res["result_status"] == "complete", f"Expected JSON-Schema enum 'complete', got {uni_res}"
+
+
 def test_duplicate_format_detection(tmp: Path) -> None:
     dup_in = tmp / "dup_in"
     dup_work = tmp / "dup_work"
@@ -375,6 +457,7 @@ def main() -> None:
         test_adversarial_guards(tmp)
         test_extra_query_operators_and_contract(tmp)
         test_long_corpus_and_refused_degradation(tmp)
+        test_kg_studio_two_command_and_unicode_and_jsonschema(tmp)
         test_duplicate_format_detection(tmp)
         test_incremental_update(tmp)
         hygiene = test_package_hygiene()
@@ -392,6 +475,9 @@ def main() -> None:
         "dynamic_output_contract_alias_and_extra_fields",
         "long_corpus_high_signal_preview_and_search",
         "unreadable_input_honest_refused_degradation",
+        "kg_studio_two_command_draft_and_final_atomic_publish",
+        "scientific_unicode_hyphen_minus_prime_micro_grounding",
+        "json_schema_output_contract_status_enum_adaptation",
         "duplicate_format_same_paper_collapse",
         "incremental_update_id_preservation",
         "submission_package_hygiene_utf8_limits",

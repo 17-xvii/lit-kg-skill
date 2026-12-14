@@ -512,39 +512,109 @@ def parse_manifest(manifest_obj: Any) -> list[dict[str, Any]]:
     return entries
 
 
+STOP_SURFACE_TERMS = {
+    "THE", "AND", "FOR", "WITH", "FROM", "THAT", "THIS", "THESE", "THOSE", "THEIR", "THERE", "HERE",
+    "THUS", "HENCE", "HOWEVER", "THEREFORE", "FURTHERMORE", "MOREOVER", "CONSEQUENTLY", "ALTHOUGH",
+    "BECAUSE", "BETWEEN", "DURING", "AFTER", "BEFORE", "WHILE", "WHERE", "WHEN", "WHICH", "WHAT",
+    "BOTH", "EACH", "SUCH", "OTHER", "ALSO", "ONLY", "MOST", "MORE", "MANY", "SOME", "ALL", "ANY",
+    "FIRST", "SECOND", "THIRD", "FINALLY", "OVERALL", "RECENT", "RECENTLY", "NOTABLY", "IMPORTANTLY",
+    "SPECIFICALLY", "ADDITIONALLY", "FURTHER", "BEYOND", "BESIDES", "SIMILARLY", "CONTRAST",
+    "INDEED", "INSTEAD", "MEANWHILE", "OTHERWISE", "DESPITE", "UNLIKE", "GIVEN", "USING", "BASED",
+    "FIGURE", "FIG", "TABLE", "SECTION", "SEC", "REF", "EQ", "PDF", "XML", "DOI", "URL", "APPENDIX",
+    "SUPPLEMENTARY", "SUPPORTING", "DATA", "RESULTS", "METHODS", "DISCUSSION", "CONCLUSION",
+    "CONCLUSIONS", "INTRODUCTION", "ABSTRACT", "MATERIALS", "EXPERIMENTAL", "OVERVIEW", "SUMMARY",
+    "LTD", "INC", "CORP", "USA", "CHINA", "UNIVERSITY", "INSTITUTE", "DEPARTMENT", "NATIONAL",
+    "SCIENCE", "NATURE", "CELL", "PRESS", "SPRINGER", "ELSEVIER", "WILEY", "MDPI", "FRONTIERS",
+    "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER",
+    "OCTOBER", "NOVEMBER", "DECEMBER",
+}
+ADMIN_SECTION_RE = re.compile(
+    r"\b(acknowledg|funding|author\s+contribution|conflict|competing\s+interest|ethics|"
+    r"institutional\s+review|informed\s+consent|data\s+availability|reference|bibliography|"
+    r"abbreviations|publisher.?s?\s+note|disclaimer|copyright|supplementary\s+material)\b",
+    re.IGNORECASE,
+)
+
+
+def schwartz_hearst_find_long_form(short_form: str, candidate_window: str) -> str | None:
+    """Classical Schwartz-Hearst backward alignment to locate exact abbreviation expansion."""
+    sf = re.sub(r"[^A-Za-z0-9]", "", short_form).lower()
+    if len(sf) < 2 or len(sf) > 12 or sf.isdigit():
+        return None
+    words = candidate_window.strip().split()
+    max_words = min(len(words), len(sf) + 5, 12)
+    if max_words < 1:
+        return None
+    window = " ".join(words[-max_words:])
+    lf = window.lower()
+
+    s_idx = len(sf) - 1
+    l_idx = len(lf) - 1
+    while s_idx >= 0:
+        cur = sf[s_idx]
+        while l_idx >= 0:
+            if lf[l_idx] == cur and (s_idx > 0 or l_idx == 0 or not lf[l_idx - 1].isalnum()):
+                break
+            l_idx -= 1
+        if l_idx < 0:
+            return None
+        s_idx -= 1
+        l_idx -= 1
+    # Snap start index to word boundary
+    start = l_idx + 1
+    while start > 0 and window[start - 1].isalnum():
+        start -= 1
+    result = normalize_ws(window[start:].strip(" ,;:-–—()[]"))
+    # Trim leading stop-words like "the", "a", "an", "of", "for", "in"
+    result = re.sub(r"^(?:the|an?|of|for|in|to|with|by|from|that|this|its)\s+", "", result, flags=re.I).strip()
+    # Allow single compound chemical/bio words (e.g. Polycarbonate -> PC) if strictly longer than abbreviation
+    if not result or len(result) < len(short_form) + 3 or len(result) > 95:
+        return None
+    if result.lower() == short_form.lower():
+        return None
+    return result
+
+
 def extract_abbreviations_and_clues(paragraphs: list[dict[str, Any]]) -> dict[str, Any]:
     abbr_defs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     term_sources: dict[str, set[str]] = defaultdict(set)
     term_counts: Counter[str] = Counter()
     modality_mentions: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
-    stop_abbr = {"FIG", "TABLE", "REF", "EQ", "SEC", "PDF", "XML", "DOI", "URL", "USA", "AND", "THE", "FOR", "WITH"}
+    paren_abbr_re = re.compile(r"\(([A-Za-z][A-Za-z0-9\-/]{1,11})\)")
+    # Technical tokens: acronyms/mixed-case/chemical formulas/hyphenated scientific names
+    tech_tok_re = re.compile(r"\b(?:[A-Z]{2,}[0-9A-Za-z\-]*|[A-Z][a-z]+[A-Z][A-Za-z0-9\-]*|[A-Z][a-z]+-[A-Za-z0-9\-]+|[A-Z][a-z]{0,2}[0-9]+[A-Za-z0-9\-]*)\b")
 
     for p in paragraphs:
         sid = p["source_id"]
         pid = p["paragraph_id"]
         txt = p["text"]
+        if ADMIN_SECTION_RE.search(p.get("section", "")):
+            continue
 
-        for pat, mode in ((ABBR_PATTERN_1, "long_first"), (ABBR_PATTERN_2, "abbr_first")):
-            for m in pat.finditer(txt):
-                if mode == "long_first":
-                    long_form, abbr = normalize_ws(m.group(1)), m.group(2).strip()
-                else:
-                    abbr, long_form = m.group(1).strip(), normalize_ws(m.group(2))
-                if abbr.upper() in stop_abbr or len(abbr) < 2 or abbr.isdigit():
-                    continue
-                if len(long_form.split()) < 2:
-                    continue
+        # 1. Schwartz-Hearst precision abbreviation extraction
+        for m in paren_abbr_re.finditer(txt):
+            abbr = m.group(1).strip()
+            if abbr.upper() in STOP_SURFACE_TERMS or abbr.isdigit():
+                continue
+            if not any(ch.isupper() for ch in abbr):
+                continue
+            left_start = max(0, m.start() - 120)
+            left_ctx = txt[left_start : m.start()]
+            # Stop at sentence boundary so we never cross clauses
+            left_ctx = re.split(r"[.!?;:\n]", left_ctx)[-1]
+            lf = schwartz_hearst_find_long_form(abbr, left_ctx)
+            if lf:
                 abbr_defs[abbr].append({
                     "abbr": abbr,
-                    "expansion": long_form,
+                    "expansion": lf,
                     "source_id": sid,
                     "paragraph_id": pid,
                 })
 
-        # Candidate capitalized / technical multi-word terms or uppercase acronyms
-        for tok in set(re.findall(r"\b(?:[A-Z][A-Za-z0-9\-]{2,}|[A-Z]{2,}[0-9\-]*)\b", txt)):
-            if tok.upper() in stop_abbr or len(tok) <= 2:
+        # 2. High-signal scientific tokens (skip generic sentence-start words)
+        for tok in set(tech_tok_re.findall(txt)):
+            if tok.upper() in STOP_SURFACE_TERMS or len(tok) <= 2 or tok.isdigit():
                 continue
             term_sources[tok].add(sid)
             term_counts[tok] += 1
@@ -554,22 +624,33 @@ def extract_abbreviations_and_clues(paragraphs: list[dict[str, Any]]) -> dict[st
             if len(modality_mentions[sid]) < 30:
                 modality_mentions[sid].append({"mention": label, "paragraph_id": pid})
 
-    # Detect potential abbreviation homonyms (same abbr -> distinct expansions across papers)
+    # Detect true potential abbreviation homonyms (only when expansions have low token overlap!)
     potential_homonyms: list[dict[str, Any]] = []
     dedup_abbrs: list[dict[str, Any]] = []
     for abbr, defs in sorted(abbr_defs.items()):
-        seen_exp: dict[str, dict[str, Any]] = {}
+        clusters: list[dict[str, Any]] = []
         for d in defs:
-            key = d["expansion"].lower()
-            if key not in seen_exp:
-                seen_exp[key] = d
-        unique_defs = list(seen_exp.values())
-        dedup_abbrs.extend(unique_defs)
-        if len(unique_defs) > 1:
-            sources_involved = sorted({d["source_id"] for d in unique_defs})
+            exp_toks = set(re.findall(r"[a-z0-9]{3,}", d["expansion"].lower()))
+            merged_into_cluster = False
+            for c in clusters:
+                c_toks = c["_toks"]
+                overlap = len(exp_toks & c_toks) / max(1, min(len(exp_toks), len(c_toks))) if (exp_toks and c_toks) else 0.0
+                if overlap >= 0.5 or d["expansion"].lower() in c["expansion"].lower() or c["expansion"].lower() in d["expansion"].lower():
+                    # Same meaning variant across occurrences; keep first representative + record sources
+                    c.setdefault("all_sources", sorted({c["source_id"]}))
+                    if d["source_id"] not in c["all_sources"]:
+                        c["all_sources"].append(d["source_id"])
+                    merged_into_cluster = True
+                    break
+            if not merged_into_cluster:
+                clusters.append({**d, "all_sources": [d["source_id"]], "_toks": exp_toks})
+        clean_clusters = [{k: v for k, v in c.items() if k != "_toks"} for c in clusters]
+        dedup_abbrs.extend(clean_clusters)
+        if len(clean_clusters) > 1:
+            sources_involved = sorted({s for c in clean_clusters for s in c.get("all_sources", [c["source_id"]])})
             potential_homonyms.append({
                 "abbr": abbr,
-                "distinct_expansions": unique_defs,
+                "distinct_expansions": clean_clusters,
                 "cross_paper": len(sources_involved) > 1,
             })
 
@@ -577,7 +658,7 @@ def extract_abbreviations_and_clues(paragraphs: list[dict[str, Any]]) -> dict[st
         [{"term": t, "sources": sorted(sids), "paragraph_hits": term_counts[t]}
          for t, sids in term_sources.items() if len(sids) >= 2],
         key=lambda x: (-x["paragraph_hits"], x["term"]),
-    )[:80]
+    )[:60]
 
     return {
         "abbreviation_definitions": dedup_abbrs[:120],
@@ -602,18 +683,46 @@ def extract_contract_info(case_obj: Any, task_md: str) -> dict[str, Any]:
             info["output_contract"] = case_obj["output_contract"]
             oc = case_obj["output_contract"]
             if isinstance(oc, dict):
+                # Support multiple contract encodings: required_fields, JSON Schema properties/required, nested result_json
+                req_list: list[str] = []
                 if isinstance(oc.get("required_fields"), list):
-                    info["required_top_level_fields"] = [str(x) for x in oc["required_fields"]]
-                elif isinstance(oc.get("fields"), dict):
-                    info["required_top_level_fields"] = list(oc["fields"].keys())
-                elif isinstance(oc.get("result_json_fields"), list):
-                    info["required_top_level_fields"] = [str(x) for x in oc["result_json_fields"]]
-                else:
-                    # Collect top-level schema keys if output_contract is a field map
-                    meta_keys = {"version", "format", "path", "description", "notes", "file", "files", "required_files"}
-                    cand = [k for k in oc.keys() if k not in meta_keys]
-                    if cand:
-                        info["required_top_level_fields"] = cand
+                    req_list.extend(str(x) for x in oc["required_fields"])
+                if isinstance(oc.get("required"), list):
+                    req_list.extend(str(x) for x in oc["required"])
+                if isinstance(oc.get("result_json_fields"), list):
+                    req_list.extend(str(x) for x in oc["result_json_fields"])
+                if isinstance(oc.get("fields"), dict):
+                    req_list.extend(str(k) for k in oc["fields"].keys())
+                if isinstance(oc.get("properties"), dict):
+                    req_list.extend(str(k) for k in oc["properties"].keys())
+                if isinstance(oc.get("schema"), dict):
+                    sc = oc["schema"]
+                    if isinstance(sc.get("required"), list):
+                        req_list.extend(str(x) for x in sc["required"])
+                    elif isinstance(sc.get("properties"), dict):
+                        req_list.extend(str(k) for k in sc["properties"].keys())
+                if isinstance(oc.get("result_json"), dict):
+                    rj = oc["result_json"]
+                    if isinstance(rj.get("required_fields"), list):
+                        req_list.extend(str(x) for x in rj["required_fields"])
+                    elif isinstance(rj.get("required"), list):
+                        req_list.extend(str(x) for x in rj["required"])
+                    elif isinstance(rj.get("properties"), dict):
+                        req_list.extend(str(k) for k in rj["properties"].keys())
+                if not req_list:
+                    meta_keys = {"version", "format", "path", "description", "notes", "file", "files", "required_files", "type"}
+                    req_list = [k for k in oc.keys() if k not in meta_keys]
+                # Preserve order without duplicates
+                seen_f: set[str] = set()
+                info["required_top_level_fields"] = [x for x in req_list if not (x in seen_f or seen_f.add(x))]
+                # Detect preferred completed status token if contract declares status enum
+                status_spec = None
+                if isinstance(oc.get("properties"), dict) and isinstance(oc["properties"].get("status"), dict):
+                    status_spec = oc["properties"]["status"]
+                elif isinstance(oc.get("schema"), dict) and isinstance(oc["schema"].get("properties"), dict):
+                    status_spec = oc["schema"]["properties"].get("status")
+                if isinstance(status_spec, dict) and isinstance(status_spec.get("enum"), list):
+                    info["status_enum"] = [str(x) for x in status_spec["enum"]]
         for qk in ("queries", "questions", "required_queries", "evaluation_queries"):
             if isinstance(case_obj.get(qk), list):
                 info["queries_from_case"].extend(case_obj[qk])
@@ -838,6 +947,24 @@ def run_ingest(input_dir: Path, work_dir: Path) -> dict[str, Any]:
             if not sources[primary_sid].get(k) and case_obj.get(k):
                 sources[primary_sid][k] = case_obj[k]
 
+    # Map xml_formula_checks to exact indexed paragraph_id in per_source_paras (avoid raw xml-pN confusion!)
+    for xf in xml_formula_checks:
+        sid = xf.get("source_id")
+        xpid = xf.get("paragraph_id")
+        ps = per_source_paras.get(sid, [])
+        if any(p["paragraph_id"] == xpid for p in ps):
+            xf["matched_paragraph_id"] = xpid
+            continue
+        # Fuzzy/prefix match linearized_text against indexed paragraphs of same source
+        probe = normalize_ws(xf.get("linearized_text", ""))[:80].lower()
+        matched_pid = None
+        if probe and len(probe) >= 20:
+            for p in ps:
+                if probe in p["text"].lower():
+                    matched_pid = p["paragraph_id"]
+                    break
+        xf["matched_paragraph_id"] = matched_pid
+
     # Flatten ordered paragraphs with enriched features
     for sid, ps in per_source_paras.items():
         for p in ps:
@@ -847,6 +974,7 @@ def run_ingest(input_dir: Path, work_dir: Path) -> dict[str, Any]:
                 "char_len": len(txt),
                 "has_numbers_or_units": bool(NUM_UNIT_PATTERN.search(txt)),
                 "has_citations": bool(CIT_PATTERN.search(txt)),
+                "is_admin_section": bool(ADMIN_SECTION_RE.search(p.get("section", ""))),
             }
             paragraphs.append(enriched)
 
@@ -969,8 +1097,8 @@ def run_ingest(input_dir: Path, work_dir: Path) -> dict[str, Any]:
     else:
         md_lines.append(
             "Corpus exceeds 45,000 chars. Below are section outlines plus high-signal core paragraphs per source. "
-            "Use `python3 \"$SKILL_DIR/scripts/ingest_corpus.py\" --work-dir /app/work "
-            "--read-source <source_id> --start 0 --limit 25` or `--search <keyword>` to inspect full sections."
+            "Use `python3 \"$SKILL_DIR/scripts/kg_studio.py\" read --work-dir /app/work "
+            "--source <source_id> --start 0 --limit 25` or `--search <keyword>` to inspect full sections."
         )
         for sid, ps in per_source_paras.items():
             secs = Counter(p["section"] for p in ps)
@@ -983,19 +1111,23 @@ def run_ingest(input_dir: Path, work_dir: Path) -> dict[str, Any]:
             scored: list[tuple[int, int, dict[str, Any]]] = []
             for idx_p, p in enumerate(ps):
                 sec_low = p["section"].lower()
+                if ADMIN_SECTION_RE.search(sec_low):
+                    continue
+                if len(p["text"]) < 80 or p["text"].lower().startswith(("correspondence:", "keywords:")):
+                    continue
                 sc = 0
-                if "abstract" in sec_low or idx_p == 0:
-                    sc += 5
-                if any(k in sec_low for k in ("result", "conclusion", "discussion", "method", "experiment")):
+                if "abstract" in sec_low:
+                    sc += 6
+                if any(k in sec_low for k in ("result", "conclusion", "discussion", "method", "experiment", "limitation", "summary", "mechanism")):
                     sc += 3
                 if p.get("has_numbers_or_units"):
                     sc += 2
                 if comp_cue.search(p["text"]):
                     sc += 2
                 scored.append((sc, idx_p, p))
-            top_ps = sorted(sorted(scored, key=lambda x: (-x[0], x[1]))[:15], key=lambda x: x[1])
+            top_ps = sorted(sorted(scored, key=lambda x: (-x[0], x[1]))[:14], key=lambda x: x[1])
             for _, _, p in top_ps:
-                md_lines.append(f"\n#### [{p['source_id']} | {p['paragraph_id']} | {p['section']}]\n{p['text'][:900]}")
+                md_lines.append(f"\n#### [{p['source_id']} | {p['paragraph_id']} | {p['section']}]\n{p['text'][:750]}")
 
     (work_dir / "ingest_brief.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     return case_brief
