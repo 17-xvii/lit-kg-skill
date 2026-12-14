@@ -1,0 +1,20 @@
+{
+  "case_id": "example_co2rr_dual_paper_demo",
+  "note": "ILLUSTRATIVE MINIMAL EXAMPLE ONLY — NOT a formal competition case or prepared answer.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "sources",
+      "knowledge_graph",
+      "alignment_and_conflicts",
+      "queries",
+      "uncertainty_and_not_reported",
+      "change_records"
+    ]
+  },
+  "queries": [
+    "What empirical Faradaic efficiency and conditions are reported for Cu-1 in each paper?",
+    "How do the two papers compare on CO2RR while separating non-mergeable samples and homonyms?"
+  ]
+}

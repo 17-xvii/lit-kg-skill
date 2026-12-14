@@ -1,0 +1,26 @@
+{
+  "note": "ILLUSTRATIVE EXAMPLE MANIFEST ONLY",
+  "papers": [
+    {
+      "source_id": "demo_primary",
+      "role": "primary",
+      "doi": "10.0000/demo.primary.2025.001",
+      "title": "Pulsed Electrodeposited Copper on Porous Carbon for CO2 Electroreduction in Bicarbonate Electrolyte",
+      "authors": ["Alice Lin", "Bo Zhang"],
+      "year": 2025,
+      "license": "CC-BY-4.0",
+      "file": "primary-material.json"
+    },
+    {
+      "source_id": "demo_secondary",
+      "role": "secondary",
+      "doi": "10.0000/demo.secondary.2025.002",
+      "title": "Oxide-Derived Copper Flow-Cell Catalysts and Polycarbonate Membrane Durability in Alkaline CO2RR",
+      "authors": ["Clara Novak", "David Patel"],
+      "year": 2025,
+      "license": "CC-BY-4.0",
+      "file": "secondary-material.json",
+      "xml_file": "secondary-publisher.xml"
+    }
+  ]
+}

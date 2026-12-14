@@ -1,0 +1,430 @@
+{
+  "case_id": "example_co2rr_dual_paper_demo",
+  "note": "ILLUSTRATIVE EXAMPLE DRAFT KG ONLY — demonstrates exact schema, dual-track alignment, and verbatim grounding.",
+  "domain_summary": "Two independent illustrative CO2RR papers evaluate distinct Cu-1 catalysts under incompatible electrolytes and cell architectures (0.1 M KHCO3 H-cell vs. 1.0 M KOH flow cell), while sharing the abbreviation 'PC' for completely different materials (Porous Carbon vs. Polycarbonate).",
+  "nodes": [
+    {
+      "entity_id": "ent_001",
+      "canonical_name": "Electrochemical CO2 Reduction Reaction",
+      "entity_type": "Task",
+      "aliases": ["CO2RR"],
+      "sources_present": ["demo_primary", "demo_secondary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"alignment_level": "concept_family"},
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-intro-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "Electrochemical CO2 Reduction Reaction (CO2RR) converts carbon dioxide into value-added hydrocarbons.",
+          "evidence_strength": "explicit_definition"
+        },
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-intro-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "Scaling CO2RR to industrial current densities requires gas-diffusion flow cells",
+          "evidence_strength": "explicit_definition"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_002",
+      "canonical_name": "Pulsed Electrodeposited Cu-1 (demo_primary)",
+      "entity_type": "Material",
+      "aliases": ["Cu-1"],
+      "sources_present": ["demo_primary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"synthesis": "pulsed electrodeposition", "support": "Porous Carbon (PC)"},
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-meth-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "We prepared pulsed electrodeposited copper catalyst Cu-1 supported on Porous Carbon (PC)",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_003",
+      "canonical_name": "Porous Carbon",
+      "entity_type": "Material",
+      "aliases": ["PC"],
+      "sources_present": ["demo_primary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"role": "catalyst support"},
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-meth-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "supported on Porous Carbon (PC) and evaluated it in an H-cell",
+          "evidence_strength": "explicit_definition"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_004",
+      "canonical_name": "Bare Copper Foil Baseline",
+      "entity_type": "Material",
+      "aliases": ["flat copper foils"],
+      "sources_present": ["demo_primary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"role": "control baseline"},
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "outperforming the bare copper foil baseline (21.0% FE)",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_005",
+      "canonical_name": "Ethylene Faradaic Efficiency",
+      "entity_type": "Metric",
+      "aliases": ["FE", "ethylene FE", "ethylene Faradaic efficiency"],
+      "sources_present": ["demo_primary", "demo_secondary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"unit": "%"},
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "Cu-1 achieved an ethylene Faradaic efficiency (FE) of 52.4%",
+          "evidence_strength": "direct_empirical"
+        },
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "oxide-derived Cu-1 reached 68.1% ethylene FE",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_006",
+      "canonical_name": "Oxide-Derived Cu-1 (demo_secondary)",
+      "entity_type": "Material",
+      "aliases": ["Cu-1", "oxide-derived Cu-1"],
+      "sources_present": ["demo_secondary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"synthesis": "thermal annealing at 500 C in air"},
+      "evidence": [
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-meth-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "An oxide-derived copper specimen labeled Cu-1 was synthesized by thermal annealing at 500 C in air",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_007",
+      "canonical_name": "Polycarbonate",
+      "entity_type": "Material",
+      "aliases": ["PC"],
+      "sources_present": ["demo_secondary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"role": "flow-cell housing gasket"},
+      "evidence": [
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-intro-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "chemically resistant Polycarbonate (PC) housing gaskets",
+          "evidence_strength": "explicit_definition"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_008",
+      "canonical_name": "Carbonate Salt Precipitation",
+      "entity_type": "Concept",
+      "aliases": [],
+      "sources_present": ["demo_secondary"],
+      "epistemic_status": "author_claim",
+      "attributes": {"effect": "limits continuous operation to 12 hours"},
+      "evidence": [
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "whereas carbonate salt precipitation limited continuous operation to 12 hours.",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "entity_id": "ent_009",
+      "canonical_name": "Chen et al. Prior Finding on Flat Copper Foils",
+      "entity_type": "Finding",
+      "aliases": [],
+      "sources_present": ["demo_primary"],
+      "epistemic_status": "cited_work",
+      "attributes": {"attribution": "prior literature"},
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-intro-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "Previous studies by Chen et al. reported that flat copper foils typically show low ethylene selectivity in neutral media.",
+          "evidence_strength": "secondary_citation"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "edge_id": "edge_001",
+      "source_entity_id": "ent_002",
+      "target_entity_id": "ent_003",
+      "relation_type": "uses",
+      "epistemic_status": "author_claim",
+      "condition_scope": "demo_primary catalyst preparation",
+      "quantitative_value": null,
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-meth-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "We prepared pulsed electrodeposited copper catalyst Cu-1 supported on Porous Carbon (PC)",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "edge_id": "edge_002",
+      "source_entity_id": "ent_002",
+      "target_entity_id": "ent_005",
+      "relation_type": "achieves_metric",
+      "epistemic_status": "author_claim",
+      "condition_scope": "H-cell, 0.1 M KHCO3 aqueous electrolyte, -1.0 V vs. RHE (demo_primary)",
+      "quantitative_value": "52.4% ethylene FE",
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "In 0.1 M KHCO3 at -1.0 V vs. RHE, Cu-1 achieved an ethylene Faradaic efficiency (FE) of 52.4%",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "edge_id": "edge_003",
+      "source_entity_id": "ent_002",
+      "target_entity_id": "ent_004",
+      "relation_type": "outperforms",
+      "epistemic_status": "author_claim",
+      "condition_scope": "H-cell, 0.1 M KHCO3 aqueous electrolyte, -1.0 V vs. RHE (demo_primary)",
+      "quantitative_value": "52.4% vs 21.0% ethylene FE",
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "Cu-1 achieved an ethylene Faradaic efficiency (FE) of 52.4%, outperforming the bare copper foil baseline (21.0% FE).",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "edge_id": "edge_004",
+      "source_entity_id": "ent_006",
+      "target_entity_id": "ent_005",
+      "relation_type": "achieves_metric",
+      "epistemic_status": "author_claim",
+      "condition_scope": "gas-diffusion flow cell, 1.0 M KOH electrolyte, 200 mA cm-2 (demo_secondary)",
+      "quantitative_value": "68.1% ethylene FE",
+      "evidence": [
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "Under 1.0 M KOH flow-cell operation at 200 mA cm-2, oxide-derived Cu-1 reached 68.1% ethylene FE",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "edge_id": "edge_005",
+      "source_entity_id": "ent_006",
+      "target_entity_id": "ent_001",
+      "relation_type": "evaluates_on",
+      "epistemic_status": "author_claim",
+      "condition_scope": "gas-diffusion flow cell, 1.0 M KOH electrolyte, 200 mA cm-2 (demo_secondary)",
+      "quantitative_value": null,
+      "evidence": [
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-meth-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "An oxide-derived copper specimen labeled Cu-1 was synthesized by thermal annealing at 500 C in air and tested in a gas-diffusion flow cell using 1.0 M KOH electrolyte at 200 mA cm-2.",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "edge_id": "edge_006",
+      "source_entity_id": "ent_006",
+      "target_entity_id": "ent_008",
+      "relation_type": "reports_limitation",
+      "epistemic_status": "author_claim",
+      "condition_scope": "1.0 M KOH flow-cell operation at 200 mA cm-2 (demo_secondary)",
+      "quantitative_value": "12 hours continuous operation limit",
+      "evidence": [
+        {
+          "source_id": "demo_secondary",
+          "paragraph_id": "p2-res-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "whereas carbonate salt precipitation limited continuous operation to 12 hours.",
+          "evidence_strength": "direct_empirical"
+        }
+      ]
+    },
+    {
+      "edge_id": "edge_007",
+      "source_entity_id": "ent_009",
+      "target_entity_id": "ent_004",
+      "relation_type": "supports",
+      "epistemic_status": "cited_work",
+      "condition_scope": "neutral media (background literature citation)",
+      "quantitative_value": null,
+      "evidence": [
+        {
+          "source_id": "demo_primary",
+          "paragraph_id": "p1-intro-1",
+          "location_type": "jats_paragraph_id",
+          "quote": "Previous studies by Chen et al. reported that flat copper foils typically show low ethylene selectivity in neutral media.",
+          "evidence_strength": "secondary_citation"
+        }
+      ]
+    }
+  ],
+  "alignment": {
+    "merged_aliases": [
+      {
+        "canonical_entity_id": "ent_001",
+        "canonical_name": "Electrochemical CO2 Reduction Reaction",
+        "aliases": ["CO2RR"],
+        "sources_covered": ["demo_primary", "demo_secondary"],
+        "merge_type": "abbreviation_normalization",
+        "merge_rationale": "demo_primary explicitly defines 'Electrochemical CO2 Reduction Reaction (CO2RR)' and demo_secondary refers to the same electrochemical task family 'CO2RR'.",
+        "evidence": [
+          {
+            "source_id": "demo_primary",
+            "paragraph_id": "p1-intro-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "Electrochemical CO2 Reduction Reaction (CO2RR) converts carbon dioxide into value-added hydrocarbons."
+          },
+          {
+            "source_id": "demo_secondary",
+            "paragraph_id": "p2-intro-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "Scaling CO2RR to industrial current densities requires gas-diffusion flow cells"
+          }
+        ]
+      },
+      {
+        "canonical_entity_id": "ent_005",
+        "canonical_name": "Ethylene Faradaic Efficiency",
+        "aliases": ["FE", "ethylene FE"],
+        "sources_covered": ["demo_primary", "demo_secondary"],
+        "merge_type": "metric_concept_normalization",
+        "merge_rationale": "Both papers report ethylene Faradaic efficiency (FE) as a metric concept; individual quantitative measurements remain strictly separated on paper-scoped edges because electrolytes and reactor designs differ.",
+        "evidence": [
+          {
+            "source_id": "demo_primary",
+            "paragraph_id": "p1-res-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "Cu-1 achieved an ethylene Faradaic efficiency (FE) of 52.4%"
+          },
+          {
+            "source_id": "demo_secondary",
+            "paragraph_id": "p2-res-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "oxide-derived Cu-1 reached 68.1% ethylene FE"
+          }
+        ]
+      }
+    ],
+    "do_not_merge": [
+      {
+        "conflict_id": "dnm_001",
+        "entity_a_id": "ent_003",
+        "entity_a_name": "Porous Carbon (PC)",
+        "entity_b_id": "ent_007",
+        "entity_b_name": "Polycarbonate (PC)",
+        "reason_code": "homonym_different_referent",
+        "rationale": "The abbreviation 'PC' denotes Porous Carbon catalyst support in demo_primary, whereas 'PC' denotes Polycarbonate housing gaskets in demo_secondary; completely distinct materials.",
+        "evidence": [
+          {
+            "source_id": "demo_primary",
+            "paragraph_id": "p1-meth-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "supported on Porous Carbon (PC)"
+          },
+          {
+            "source_id": "demo_secondary",
+            "paragraph_id": "p2-intro-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "chemically resistant Polycarbonate (PC) housing gaskets"
+          }
+        ]
+      },
+      {
+        "conflict_id": "dnm_002",
+        "entity_a_id": "ent_002",
+        "entity_a_name": "Pulsed Electrodeposited Cu-1 (demo_primary)",
+        "entity_b_id": "ent_006",
+        "entity_b_name": "Oxide-Derived Cu-1 (demo_secondary)",
+        "reason_code": "distinct_physical_sample_or_cohort",
+        "rationale": "Both papers label a copper catalyst specimen 'Cu-1', but demo_primary uses pulsed electrodeposition on Porous Carbon tested in an H-cell (0.1 M KHCO3), whereas demo_secondary uses thermally annealed oxide-derived copper tested in a 1.0 M KOH flow cell; neither physical specimens nor FE numbers can be merged.",
+        "evidence": [
+          {
+            "source_id": "demo_primary",
+            "paragraph_id": "p1-meth-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "We prepared pulsed electrodeposited copper catalyst Cu-1 supported on Porous Carbon (PC)"
+          },
+          {
+            "source_id": "demo_secondary",
+            "paragraph_id": "p2-meth-1",
+            "location_type": "jats_paragraph_id",
+            "quote": "An oxide-derived copper specimen labeled Cu-1 was synthesized by thermal annealing at 500 C in air"
+          }
+        ]
+      }
+    ]
+  },
+  "uncertainty_and_not_reported": [
+    {
+      "item_id": "unc_001",
+      "category": "cross_paper_incomparability",
+      "description": "Direct head-to-head superiority between demo_primary Cu-1 (52.4% FE in 0.1 M KHCO3 H-cell) and demo_secondary Cu-1 (68.1% FE in 1.0 M KOH flow cell) cannot be established because electrolyte, cell type, and operating mode differ.",
+      "affected_sources": ["demo_primary", "demo_secondary"],
+      "evidence": []
+    },
+    {
+      "item_id": "unc_002",
+      "category": "missing_modality",
+      "description": "demo_primary references Figure 2 (high-resolution morphology) and Supplementary Table S1 (stability logs), neither of which is included in the text bundle; no morphology dimensions or stability durations are inferred for demo_primary.",
+      "affected_sources": ["demo_primary"],
+      "evidence": []
+    },
+    {
+      "item_id": "unc_003",
+      "category": "xml_formula_note",
+      "description": "Linearized '200 mA cm-2' and 'CO2RR' in secondary-material.json were cross-checked against secondary-publisher.xml confirming '200 mA cm^{-2}' and 'CO_{2}RR'.",
+      "affected_sources": ["demo_secondary"],
+      "evidence": []
+    }
+  ]
+}

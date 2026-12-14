@@ -1,0 +1,23 @@
+{
+  "source_id": "demo_primary",
+  "doi": "10.0000/demo.primary.2025.001",
+  "title": "Pulsed Electrodeposited Copper on Porous Carbon for CO2 Electroreduction in Bicarbonate Electrolyte",
+  "authors": ["Alice Lin", "Bo Zhang"],
+  "paragraphs": [
+    {
+      "paragraph_id": "p1-intro-1",
+      "section": "Introduction",
+      "text": "Electrochemical CO2 Reduction Reaction (CO2RR) converts carbon dioxide into value-added hydrocarbons. Previous studies by Chen et al. reported that flat copper foils typically show low ethylene selectivity in neutral media."
+    },
+    {
+      "paragraph_id": "p1-meth-1",
+      "section": "Methods",
+      "text": "We prepared pulsed electrodeposited copper catalyst Cu-1 supported on Porous Carbon (PC) and evaluated it in an H-cell containing 0.1 M KHCO3 aqueous electrolyte at -1.0 V vs. RHE."
+    },
+    {
+      "paragraph_id": "p1-res-1",
+      "section": "Results",
+      "text": "In 0.1 M KHCO3 at -1.0 V vs. RHE, Cu-1 achieved an ethylene Faradaic efficiency (FE) of 52.4%, outperforming the bare copper foil baseline (21.0% FE). High-resolution morphology is shown in Figure 2 and full stability logs appear in Supplementary Table S1."
+    }
+  ]
+}

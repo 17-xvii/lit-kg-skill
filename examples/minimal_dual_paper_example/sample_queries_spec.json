@@ -1,0 +1,37 @@
+{
+  "note": "ILLUSTRATIVE EXAMPLE QUERIES ONLY",
+  "queries": [
+    {
+      "query_id": "q1_metric_cross_paper",
+      "question": "What empirical Ethylene Faradaic Efficiency (FE) values and experimental conditions are reported across the two papers?",
+      "operator": "cross_paper_compare",
+      "parameters": {"entity": "Ethylene Faradaic Efficiency"}
+    },
+    {
+      "query_id": "q2_primary_outperforms",
+      "question": "Which direct author-claimed empirical comparisons and metric achievements exist in the graph (excluding cited background)?",
+      "operator": "relation_filter",
+      "parameters": {
+        "relation_types": ["achieves_metric", "outperforms"],
+        "epistemic_statuses": ["author_claim"]
+      }
+    },
+    {
+      "query_id": "q3_conflicts_homonyms",
+      "question": "What cross-paper homonyms, non-mergeable physical samples, limitations, and missing modalities were detected?",
+      "operator": "conflict_and_uncertainty",
+      "parameters": {}
+    },
+    {
+      "query_id": "q4_indeterminate_head_to_head",
+      "question": "Does the corpus establish that Oxide-Derived Cu-1 (demo_secondary) outperforms Pulsed Electrodeposited Cu-1 (demo_primary) under identical conditions?",
+      "operator": "unanswerable_probe",
+      "parameters": {
+        "entity_a": "Oxide-Derived Cu-1 (demo_secondary)",
+        "entity_b": "Pulsed Electrodeposited Cu-1 (demo_primary)",
+        "relation_type": "outperforms",
+        "expected_boundary_note": "The two Cu-1 samples were evaluated in incompatible cells and electrolytes (0.1 M KHCO3 H-cell vs. 1.0 M KOH flow cell); head-to-head superiority is indeterminate."
+      }
+    }
+  ]
+}
